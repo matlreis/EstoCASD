@@ -167,6 +167,8 @@ STATICFILES_DIRS = [
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 # Sem SMTP_HOST, os e-mails são impressos no terminal (desenvolvimento)
 
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'webmaster@localhost')
+
 if os.environ.get('SMTP_HOST'):
     MAILERS = {
         'default': {
