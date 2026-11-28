@@ -16,6 +16,13 @@
         <canvas id="graficoAtrasos"></canvas>
     </div>
 
+    <h1>Dashboard Iniciativas</h1>
+
+    <div class="container-grafico">
+        <canvas id="graficoIniciativas"></canvas>
+    </div>
+{% endblock %}
+
     <script src="{% static 'js/chart.umd.min.js' %}"></script>
     {% block scripts %}
         <script>
@@ -80,6 +87,54 @@
                 }
             });
         </script>
+    <script>
+        const iniciativas = {{ iniciativas_que_atrasam_json|safe }};
+        const atrasos_das_iniciativas = {{ atrasos_das_iniciativas_json|safe }};
+
+        const ctw = document.getElementById('graficoIniciativas').getContext('2d');
+
+        new Chart(ctw, {
+            type: 'bar',
+            data: {
+                labels: iniciativas,
+                datasets: [{
+                    label: 'Iniciativas que mais atrasam',
+                    data: atrasos_das_iniciativas,
+                    backgroundColor: 'rgba(18, 18, 18, 0.85)',
+                    borderColor: '#f5c400',
+                    borderWidth: 2,
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        labels: {
+                            color: '#222'
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: {
+                            color: '#222'
+                        },
+                        grid: {
+                            display: false
+                        }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            stepSize: 1,
+                            color: '#222'
+                        }
+                    }
+                }
+            }
+        });
+    </script>
     {% endblock %}
 {% endblock %}
 
