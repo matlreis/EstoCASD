@@ -121,33 +121,6 @@
             }
         });
     </script>
-            const cty = document.getElementById('graficoAtrasos').getContext('2d');
-            
-            new Chart(cty, {
-                type: 'bar',
-                data: {
-                    labels: itens_atrasados,
-                    datasets: [{
-                        label: 'Itens mais atrasados',
-                        data: atrasos,
-                        backgroundColor: 'rgba(54, 162, 235, 0.7)',
-                        borderColor: 'rgba(54, 162, 235, 1)',
-                        borderWidth: 1
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            ticks: {
-                                stepSize: 1 
-                            }
-                        }
-                    }
-                }
-            });
-        </script>
     <script>
         const iniciativas = {{ iniciativas_que_atrasam_json|safe }};
         const atrasos_das_iniciativas = {{ atrasos_das_iniciativas_json|safe }};
@@ -196,5 +169,4 @@
             }
         });
     </script>
-    {% endblock %}
 {% endblock %}
