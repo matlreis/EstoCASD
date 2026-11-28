@@ -58,5 +58,8 @@ jobs:
       - name: Check for missing migrations
         run: uv run manage.py makemigrations --check --dry-run
 
+      - name: Check collectstatic
+        run: uv run manage.py collectstatic --no-input
+
       - name: Run tests
         run: uv run manage.py test

@@ -20,6 +20,11 @@ formato:
 
     DJANGO_SECRET_KEY="your-django-secret-key"
 
+Mantenha também a seguinte variável no `.env` para ativar o modo de 
+desenvolvimento:
+
+    DJANGO_DEBUG=1
+
 ## PostgreSQL
 
 Crie um novo usuário e um banco de dados controlado pelo novo usuário, 
@@ -33,6 +38,10 @@ seguintes variáveis:
 
 Os placeholders `DBNAME`, `USER` e `PASSWORD` referem-se, respectivamente, ao 
 nome do banco de dados, ao nome do usuário e à senha do usuário escolhida.
+
+As variáveis `DB_HOST` (padrão `localhost`), `DB_PORT` (padrão `5432`) e
+`DB_SSLMODE` (padrão `prefer`) são opcionais no desenvolvimento local e devem
+ser configuradas em produção.
 
 # Acessar servidor
 
@@ -118,3 +127,52 @@ determinísticos com `@expectedFailure`.
 > Nota: planos gratuitos limitam as requisições por minuto e por dia, e cada 
 ação gasta até 30 requisições. Esses provedores podem registrar os prompts, 
 então use apenas dados fictícios.
+
+# Integração contínua
+
+A cada push, em qualquer branch, o workflow `.github/workflows/ci.yml` roda no 
+GitHub Actions, realizando a verificação do projeto (`check` do Django, das
+migrações e `collectstatic`) e rodando a bateria de testes.
+
+A branch `main` só aceita commits cujo check `continuous-integration` tenha 
+passado. Para levar uma branch à `main`:
+
+1. Faça o push da branch e aguarde o CI passar.
+2. Execute `git switch main`, `git merge --ff-only <branch>` e `git push`
+
+Um merge que gera um novo commit é recusado, pois esse commit ainda não passou 
+pelo CI. Se a `main` tiver avançado durante o desenvolvimento na branch de
+trabalho, atualize-a com `git rebase main` e realize os passos anteriores.
+
+# Deploy
+
+O site roda no plano gratuito do [Render](https://render.com) (região
+Virginia) e o banco de dados, no plano gratuito do
+[Supabase](https://supabase.com) (região East US), no endereço
+https://estocasd.onrender.com
+
+## Supabase
+
+O projeto usa o PostgreSQL do Supabase com a Data API desativada. O Render
+não tem suporte a IPv6, então a conexão é feita pelo *session pooler*
+(IPv4), cujos dados estão em Connect → Session pooler.
+
+## Render
+
+O serviço é um Web Service com runtime Python que faz o deploy da branch
+`main` a cada push.
+
+- Build command: `uv sync --locked --no-dev && uv run --no-sync manage.py collectstatic --no-input && uv run --no-sync manage.py migrate --no-input`
+- Start command: `uv run --no-sync gunicorn estoque_casd.wsgi:application`
+
+As variáveis de ambiente a serem definidas em produção são as variáveis
+`DJANGO_SECRET_KEY`, `DB_*` fornecidas pelo Supabase, `DB_SSLMODE=require` e
+`DJANGO_ALLOWED_HOSTS` se houver domínio próprio.
+
+## Limitações
+
+- O plano gratuito do Render possui um limite de inatividade de 15 min. Após 
+esse período, o próximo acesso leva cerca de 1 minuto para carregar.
+- O Supabase pausa o projeto após 7 dias sem atividade no banco. Um projeto 
+pausado é restaurado pelo painel do Supabase.
+- O banco do plano gratuito do Supabase tem limite de 500 MB.
