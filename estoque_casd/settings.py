@@ -16,21 +16,24 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
-
-# Import Django's secret-key
- 
 import os
 from dotenv import load_dotenv
 
 load_dotenv()
+
 SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DJANGO_DEBUG') == '1'
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',')
+    if host.strip()
+]
+
+RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+if RENDER_EXTERNAL_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 
 
 # Application definition
@@ -146,7 +149,7 @@ STATICFILES_DIRS = [
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
-# Sem SMTP_HOST, os e-mails são impressos no terminal (desenvolvimento).
+# Sem SMTP_HOST, os e-mails são impressos no terminal (desenvolvimento)
 
 if os.environ.get('SMTP_HOST'):
     MAILERS = {
@@ -158,7 +161,7 @@ if os.environ.get('SMTP_HOST'):
                 'username': os.environ.get('SMTP_USER', ''),
                 'password': os.environ.get('SMTP_PASSWORD', ''),
                 'use_tls': True,     # STARTTLS na porta 587
-                'timeout': 10,       # segundos; um servidor travado vira OSError
+                'timeout': 10,       # segundos
             },
         },
     }
