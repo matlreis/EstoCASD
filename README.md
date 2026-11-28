@@ -132,17 +132,8 @@ então use apenas dados fictícios.
 
 A cada push, em qualquer branch, o workflow `.github/workflows/ci.yml` roda no 
 GitHub Actions, realizando a verificação do projeto (`check` do Django, das
-migrações e `collectstatic`) e rodando a bateria de testes.
-
-A branch `main` só aceita commits cujo check `continuous-integration` tenha 
-passado. Para levar uma branch à `main`:
-
-1. Faça o push da branch e aguarde o CI passar.
-2. Execute `git switch main`, `git merge --ff-only <branch>` e `git push`
-
-Um merge que gera um novo commit é recusado, pois esse commit ainda não passou 
-pelo CI. Se a `main` tiver avançado durante o desenvolvimento na branch de
-trabalho, atualize-a com `git rebase main` e realize os passos anteriores.
+migrações e `collectstatic`) e rodando a bateria de testes.  A branch `main`
+só aceita commits cujo check `continuous-integration` tenha passado.
 
 # Deploy
 
