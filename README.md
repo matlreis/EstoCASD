@@ -91,6 +91,12 @@ atraso para os empréstimos atrasados, execute
 citados. Um mesmo empréstimo atrasado só é notificado no máximo uma vez por 
 dia. 
 
+O workflow `.github/workflows/notificar_atrasos.yml` executa o comando de 
+notificar atrasos diariamente pelo GitHub Actions às 8h11 no horário de 
+Brasília. O cron é desativado após 60 dias sem commits. Os secrets listados no 
+workflow são secrets do repositório. Com o cron ativo, o banco do Supabase não é
+pausado.
+
 # Testes
 
 Execute o comando `uv run manage.py test` para rodar a bateria de testes, que
