@@ -7,6 +7,7 @@ from django.conf import settings
 from django.core import mail
 from django.test import TestCase
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.utils import timezone
 
 from estoque.helpers_tests import status_atual
@@ -382,6 +383,12 @@ class NotificarAtrasosCommandTestCase(TestCase):
             with self.assertRaises(ValueError):
                 self.notificar()
 
+    def test_todos_enviados_nao_gera_erro(self):
+        criar_emprestimo(self.item, self.ana, self.ontem)
+        criar_emprestimo(self.item, self.bia, self.ontem)
+        self.notificar()  # um CommandError aqui reprova o teste
+        self.assertEqual(self.erros.getvalue(), '')
+
 
 class FalhaNoNotificarAtrasosCommandTestCase(TestCase):
     """Uma falha no envio de um alerta não pode impedir os alertas dos outros empréstimos."""
@@ -397,7 +404,9 @@ class FalhaNoNotificarAtrasosCommandTestCase(TestCase):
         self.da_bia = criar_emprestimo(item, bia, timezone.localdate() - timedelta(days=1))
         recusado = SMTPRecipientsRefused({'ana@test.com': (550, b'caixa inexistente')})
         with mock.patch('notificacao.services.send_mail', side_effect=[recusado, 1]):
-            call_command('notificar_atrasos', stdout=self.saida, stderr=self.erros)
+            with self.assertRaises(CommandError) as contexto:
+                call_command('notificar_atrasos', stdout=self.saida, stderr=self.erros)
+        self.erro = contexto.exception
 
     def test_informa_a_falha_com_o_id_do_emprestimo(self):
         self.assertIn(f'Não foi possível enviar o alerta do empréstimo #{self.da_ana.pk}', self.erros.getvalue())
@@ -422,3 +431,10 @@ class FalhaNoNotificarAtrasosCommandTestCase(TestCase):
         saida = self.saida.getvalue() + self.erros.getvalue()
         self.assertNotIn('ana@test.com', saida)
         self.assertNotIn('bia@test.com', saida)
+
+    def test_falha_no_envio_encerra_com_erro(self):
+        self.assertIn('1 alerta(s) não enviado(s)', str(self.erro))
+
+    def test_falha_no_envio_encerra_com_codigo_1(self):
+        # é o código de saída que marca a execução do workflow como falha
+        self.assertEqual(self.erro.returncode, 1)

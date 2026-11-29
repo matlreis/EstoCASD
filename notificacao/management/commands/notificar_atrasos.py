@@ -1,4 +1,4 @@
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from notificacao.services import NotificacaoService
 
 
@@ -26,3 +26,6 @@ class Command(BaseCommand):
                 alertas_enviados += 1
 
         self.stdout.write(f'Alertas enviados: {alertas_enviados} de {len(emprestimos)}.')
+        falhas = len(emprestimos) - alertas_enviados
+        if falhas:
+            raise CommandError(f'{falhas} alerta(s) não enviado(s).')
