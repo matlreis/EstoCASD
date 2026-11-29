@@ -330,10 +330,10 @@ class NotificarAtrasosCommandTestCase(TestCase):
         self.notificar()
         self.assertEqual([email.to for email in mail.outbox], [['ana@test.com'], ['ana@test.com']])
 
-    def test_informa_o_email_e_o_item_de_cada_alerta(self):
-        criar_emprestimo(self.item, self.ana, self.ontem)
+    def test_informa_o_id_e_o_item_de_cada_alerta(self):
+        e = criar_emprestimo(self.item, self.ana, self.ontem)
         self.notificar()
-        self.assertIn('Alerta enviado para ana@test.com (Furadeira).', self.saida.getvalue())
+        self.assertIn(f'Alerta enviado para o empréstimo #{e.pk} (Furadeira).', self.saida.getvalue())
 
     def test_informa_o_total_de_alertas_enviados(self):
         criar_emprestimo(self.item, self.ana, self.ontem)
@@ -399,14 +399,14 @@ class FalhaNoNotificarAtrasosCommandTestCase(TestCase):
         with mock.patch('notificacao.services.send_mail', side_effect=[recusado, 1]):
             call_command('notificar_atrasos', stdout=self.saida, stderr=self.erros)
 
-    def test_informa_a_falha_com_o_email_do_morador(self):
-        self.assertIn('Não foi possível enviar o alerta para ana@test.com', self.erros.getvalue())
+    def test_informa_a_falha_com_o_id_do_emprestimo(self):
+        self.assertIn(f'Não foi possível enviar o alerta do empréstimo #{self.da_ana.pk}', self.erros.getvalue())
 
     def test_falha_nao_aparece_como_alerta_enviado(self):
-        self.assertNotIn('Alerta enviado para ana@test.com', self.saida.getvalue())
+        self.assertNotIn(f'Alerta enviado para o empréstimo #{self.da_ana.pk}', self.saida.getvalue())
 
     def test_continua_e_envia_o_alerta_seguinte(self):
-        self.assertIn('Alerta enviado para bia@test.com', self.saida.getvalue())
+        self.assertIn(f'Alerta enviado para o empréstimo #{self.da_bia.pk}', self.saida.getvalue())
 
     def test_total_conta_so_os_alertas_enviados(self):
         self.assertIn('Alertas enviados: 1 de 2.', self.saida.getvalue())
@@ -417,3 +417,8 @@ class FalhaNoNotificarAtrasosCommandTestCase(TestCase):
 
     def test_emprestimo_que_falhou_continua_a_notificar(self):
         self.assertIn(self.da_ana, NotificacaoService.emprestimos_a_notificar())
+
+    def test_saida_nao_expoe_o_email_dos_moradores(self):
+        saida = self.saida.getvalue() + self.erros.getvalue()
+        self.assertNotIn('ana@test.com', saida)
+        self.assertNotIn('bia@test.com', saida)
