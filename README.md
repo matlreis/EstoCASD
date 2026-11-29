@@ -134,7 +134,7 @@ determinísticos com `@expectedFailure`.
 ação gasta até 30 requisições. Esses provedores podem registrar os prompts, 
 então use apenas dados fictícios.
 
-# Integração contínua
+# CI
 
 A cada push, em qualquer branch, o workflow `.github/workflows/ci.yml` roda no 
 GitHub Actions, realizando a verificação do projeto (`check` do Django, das
@@ -146,7 +146,7 @@ só aceita commits cujo check `continuous-integration` tenha passado.
 O site roda no plano gratuito do [Render](https://render.com) (região
 Virginia) e o banco de dados, no plano gratuito do
 [Supabase](https://supabase.com) (região East US), no endereço
-https://estocasd.onrender.com
+https://estoquecasd.onrender.com
 
 ## Supabase
 
@@ -166,10 +166,12 @@ As variáveis de ambiente a serem definidas em produção são as variáveis
 `DJANGO_SECRET_KEY`, `DB_*` fornecidas pelo Supabase, `DB_SSLMODE=require` e
 `DJANGO_ALLOWED_HOSTS` se houver domínio próprio.
 
-## Limitações
+## Observações
 
-- O plano gratuito do Render possui um limite de inatividade de 15 min. Após 
-esse período, o próximo acesso leva cerca de 1 minuto para carregar.
-- O Supabase pausa o projeto após 7 dias sem atividade no banco. Um projeto 
-pausado é restaurado pelo painel do Supabase.
+- O site é mantido ativo por um monitor HTTP/S do 
+[UptimeRobot](https://uptimerobot.com), que acessa o site a cada 5 min, evitando 
+o período de inatividade do Render e a pausa do Supabase. O monitor também avisa
+por e-mail quando o site sai do ar.
 - O banco do plano gratuito do Supabase tem limite de 500 MB.
+- A execução do comando de notificar atrasos pelo GitHub Actions pode demorar
+e nem sempre é feita às 8h11 do dia.
