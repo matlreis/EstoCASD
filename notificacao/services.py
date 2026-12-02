@@ -10,8 +10,10 @@ class NotificacaoService:
 
     @staticmethod
     def emprestimos_atrasados():
+        """Filtra empréstimos atrasados apenas de moradores."""
         return (
             Emprestimo.objects.atrasados()
+            .exclude(id_morador=None)
             .select_related('id_item', 'id_morador')
             .order_by('limit_date')
         )
