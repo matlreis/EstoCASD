@@ -99,7 +99,7 @@ class EmprestimoQuerySet(models.QuerySet):
                            limit_date__lt=timezone.localdate())
 
     def devolvidos(self):
-        return self.filter(status=Emprestimo.StatusEmprestimo)
+        return self.filter(status=Emprestimo.StatusEmprestimo.DE)
 
 
 class Emprestimo(models.Model):
