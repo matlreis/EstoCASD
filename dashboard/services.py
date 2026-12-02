@@ -3,26 +3,31 @@ from datetime import timedelta
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
-from django.db.models import Sum, Count, F, Q
+from django.db.models import OuterRef, Exists, Sum, Count, F, Q
 
 from estoque.models import (
     Emprestimo,
-    Venda
+    Venda,
+    LogEmprestimo
 )
 
 class DashboardEmprestimoService():
 
     @staticmethod
     def _filtro_atrasos():
+        sinalizacoes = LogEmprestimo.objects.filter(
+            id_emprestimo=OuterRef('pk'), event_type='DEVOLUCAO_SINALIZADA'
+        )
         devolvidos_atrasados = Q(
                     logemprestimo__event_type='DEVOLUCAO_CONFIRMADA',
                     logemprestimo__event_date__date__gt=F('limit_date')
-        )
+        ) & ~Exists(sinalizacoes)
         
         solicitados_atrasados = Q(
             logemprestimo__event_type='DEVOLUCAO_SINALIZADA',
-            logemprestimo__event_date__gt=F('limit_date')
+            logemprestimo__event_date__date__gt=F('limit_date')
         )
+
         ativos_atrasados = Q(
             status='ATIVO',
             limit_date__lt=timezone.localdate()
