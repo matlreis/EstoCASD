@@ -1,6 +1,5 @@
 from django.shortcuts import render
 from .services import DashboardZeladoriaService, DashboardEmprestimoService
-import json
 
 def dashboard_view(request):
     vendas = DashboardZeladoriaService.listar_vendas()[:10]
@@ -17,12 +16,12 @@ def dashboard_view(request):
     atrasos_das_iniciativas = [iniciativa['total_atrasos'] for iniciativa in iniciativas]
 
     contexto = {
-        'itens_vendidos_json': json.dumps(itens_vendidos),
-        'valores_totais_json': json.dumps(valores_totais),
-        'itens_atrasados_json': json.dumps(itens_atrasados),
-        'atrasos_totais_json': json.dumps(atrasos_totais),
-        'iniciativas_que_atrasam_json': json.dumps(iniciativas_que_atrasam),
-        'atrasos_das_iniciativas_json': json.dumps(atrasos_das_iniciativas)
+        'itens_vendidos': itens_vendidos,
+        'valores_totais': valores_totais,
+        'itens_atrasados': itens_atrasados,
+        'atrasos_totais': atrasos_totais,
+        'iniciativas_que_atrasam': iniciativas_que_atrasam,
+        'atrasos_das_iniciativas': atrasos_das_iniciativas
     }
     return render(request, 'dashboard/dashboard.html', contexto)
 

@@ -24,10 +24,22 @@
 {% endblock %}
 
 {% block scripts %}
+    {{ itens_vendidos|json_script:"dados-itens-vendidos" }}
+    {{ valores_totais|json_script:"dados-valores-totais" }}
+    {{ itens_atrasados|json_script:"dados-itens-atrasados" }}
+    {{ atrasos_totais|json_script:"dados-atrasos-totais" }}
+    {{ iniciativas_que_atrasam|json_script:"dados-iniciativas-que-atrasam" }}
+    {{ atrasos_das_iniciativas|json_script:"dados-atrasos-das-iniciativas" }}
+
     <script src="{% static 'js/chart.umd.min.js' %}"></script>
     <script>
-        const itens_vendidos = {{ itens_vendidos_json|safe }};
-        const valores = {{ valores_totais_json|safe }};
+        function lerDados(id) {
+            return JSON.parse(document.getElementById(id).textContent);
+        }
+    </script>
+    <script>
+        const itens_vendidos = lerDados('dados-itens-vendidos');
+        const valores = lerDados('dados-valores-totais');
 
         const ctx = document.getElementById('graficoVendas').getContext('2d');
 
@@ -74,8 +86,8 @@
         });
     </script>
     <script>
-        const itens_atrasados = {{ itens_atrasados_json|safe }};
-        const atrasos = {{ atrasos_totais_json|safe }};
+        const itens_atrasados = lerDados('dados-itens-atrasados');
+        const atrasos = lerDados('dados-atrasos-totais');
 
         const cty = document.getElementById('graficoAtrasos').getContext('2d');
 
@@ -122,8 +134,8 @@
         });
     </script>
     <script>
-        const iniciativas = {{ iniciativas_que_atrasam_json|safe }};
-        const atrasos_das_iniciativas = {{ atrasos_das_iniciativas_json|safe }};
+        const iniciativas = lerDados('dados-iniciativas-que-atrasam');
+        const atrasos_das_iniciativas = lerDados('dados-atrasos-das-iniciativas');
 
         const ctw = document.getElementById('graficoIniciativas').getContext('2d');
 
