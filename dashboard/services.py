@@ -16,7 +16,7 @@ class DashboardEmprestimoService():
     def _filtro_atrasos():
         devolvidos_atrasados = Q(
                     logemprestimo__event_type='DEVOLUCAO_CONFIRMADA',
-                    logemprestimo__event_date__gt=F('limit_date')
+                    logemprestimo__event_date__date__gt=F('limit_date')
         )
         
         solicitados_atrasados = Q(
