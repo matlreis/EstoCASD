@@ -156,8 +156,8 @@ não tem suporte a IPv6, então a conexão é feita pelo *session pooler*
 
 ## Render
 
-O serviço é um Web Service com runtime Python que faz o deploy da branch
-`main` a cada push.
+O serviço é um Web Service com runtime Python. Os comandos a serem configurados
+são:
 
 - Build command: `uv sync --locked --no-dev && uv run --no-sync manage.py collectstatic --no-input && uv run --no-sync manage.py migrate --no-input`
 - Start command: `uv run --no-sync gunicorn estoque_casd.wsgi:application`
@@ -165,6 +165,8 @@ O serviço é um Web Service com runtime Python que faz o deploy da branch
 As variáveis de ambiente a serem definidas em produção são as variáveis
 `DJANGO_SECRET_KEY`, `DB_*` fornecidas pelo Supabase, `DB_SSLMODE=require` e
 `DJANGO_ALLOWED_HOSTS` se houver domínio próprio.
+
+O CI dispara o deploy a cada push da main pelo deploy hook do Render.
 
 ## Observações
 
