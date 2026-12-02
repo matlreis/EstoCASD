@@ -40,6 +40,11 @@ class EmprestimosAtrasadosTestCase(TestCase):
         self.ontem = timezone.localdate() - timedelta(days=1)
         self.amanha = timezone.localdate() + timedelta(days=1)
 
+    def test_emprestimo_de_iniciativa_nao_aparece(self):
+        emprestimo = Emprestimo.objects.create(id_item=self.item, iniciativa="AAAITA", representante="Ana", limit_date=self.ontem)
+        atrasados = NotificacaoService.emprestimos_atrasados()
+        self.assertNotIn(emprestimo, atrasados)
+
     def test_emprestimo_vencido_aparece(self):
         emprestimo = criar_emprestimo(self.item, self.morador, self.ontem)
         atrasados = NotificacaoService.emprestimos_atrasados()
