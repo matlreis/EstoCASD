@@ -55,6 +55,12 @@ class FluxoTestCase(TestCase):
     def sinalizar_devolucao(self, item, email='pedro@test.com'):
         return self.anonimo.post(reverse('estoque:devolucao_sinalizar', args=[item.pk]), {'email': email})
 
+    def emprestar_para_iniciativa(self, item, iniciativa='AAAITA', representante='Ana', quant=1, dias=1, **extra):
+        # extra: campos de morador que o navegador também envia, porque o script só os esconde
+        dados = {'eh_iniciativa': 'True', 'iniciativa': iniciativa, 'representante': representante, 'quant': quant,
+                 'limit_date': (HOJE + timedelta(days=dias)).isoformat(), **extra}
+        return self.anonimo.post(reverse('estoque:emprestimo_create', args=[item.pk]), dados)
+
     # leituras do estado
     def item_atual(self, item):
         return ItemCASD.objects.get(pk=item.pk)
@@ -679,6 +685,108 @@ class DataDeRetiradaInvalidaTestCase(FluxoTestCase):
         resposta = self.emprestar(self.item, retirada_em=4, dias=1)
         mensagem = 'A data de devolução não pode ser anterior à data de retirada.'
         self.assertIn(mensagem, resposta.context['form'].non_field_errors())
+
+
+class EmprestimoDeIniciativaPeloSiteTestCase(FluxoTestCase):
+    def setUp(self):
+        super().setUp()
+        self.item = self.cadastrar_item(quant_total=3)
+        self.emprestar_para_iniciativa(self.item, quant=2)
+        self.emprestimo = Emprestimo.objects.get()
+
+    def test_item_perde_as_unidades_emprestadas(self):
+        self.assertEqual(self.item_atual(self.item).quant_disponivel, 1)
+
+    def test_nenhum_morador_e_cadastrado(self):
+        self.assertFalse(Morador.objects.exists())
+
+    def test_emprestimo_aparece_na_lista_do_admin(self):
+        self.assertEqual(self.emprestimos_na_lista_do_admin(), [self.emprestimo])
+
+    def test_log_registra_a_criacao(self):
+        self.assertEqual(self.eventos_do_emprestimo(self.emprestimo), [LogEmprestimo.Evento.CRIADO])
+
+
+class DevolucaoDeIniciativaConfirmadaTestCase(FluxoTestCase):
+    """A iniciativa não sinaliza pelo site: o admin confirma direto."""
+
+    def setUp(self):
+        super().setUp()
+        self.item = self.cadastrar_item(quant_total=3)
+        self.emprestar_para_iniciativa(self.item, quant=2)
+        self.emprestimo = Emprestimo.objects.get()
+        self.confirmar_devolucao(self.emprestimo)
+
+    def test_unidades_voltam_ao_estoque(self):
+        self.assertEqual(self.item_atual(self.item).quant_disponivel, 3)
+
+    def test_emprestimo_sai_da_lista_do_admin(self):
+        self.assertEqual(self.emprestimos_na_lista_do_admin(), [])
+
+    def test_log_registra_criacao_e_confirmacao(self):
+        evento = LogEmprestimo.Evento
+        self.assertEqual(self.eventos_do_emprestimo(self.emprestimo),
+                         [evento.CRIADO, evento.DEVOLUCAO_CONFIRMADA])
+
+
+class IniciativaNaoSinalizaDevolucaoTestCase(FluxoTestCase):
+    """Morador e iniciativa pegam o mesmo item; o morador sinaliza a devolução com o e-mail dele."""
+
+    def setUp(self):
+        super().setUp()
+        self.item = self.cadastrar_item(quant_total=3)
+        self.emprestar(self.item)
+        self.emprestar_para_iniciativa(self.item)
+        self.sinalizar_devolucao(self.item)
+
+    def test_emprestimo_do_morador_fica_sinalizado(self):
+        self.assertEqual(Emprestimo.objects.get(id_morador__isnull=False).status, DS)
+
+    def test_emprestimo_da_iniciativa_continua_ativo(self):
+        self.assertEqual(Emprestimo.objects.get(iniciativa='AAAITA').status, AT)
+
+
+class IniciativaComDadosDeMoradorPreenchidosTestCase(FluxoTestCase):
+    """Alguém preenche os dados de um morador e depois troca para o atalho da iniciativa."""
+
+    def setUp(self):
+        super().setUp()
+        self.item = self.cadastrar_item(quant_total=3)
+        self.emprestar(self.item)  # Pedro já é morador cadastrado
+        self.emprestar_para_iniciativa(self.item, nome='Outro', ap_vaga='202J Vaga B', email='pedro@test.com',
+                                       telefone='(12) 3456-7890')
+        self.emprestimo = Emprestimo.objects.latest('pk')
+
+    def test_emprestimo_fica_com_a_iniciativa(self):
+        self.assertEqual(self.emprestimo.iniciativa, 'AAAITA')
+
+    def test_emprestimo_fica_sem_morador(self):
+        self.assertIsNone(self.emprestimo.id_morador)
+
+    def test_nome_do_morador_nao_muda(self):
+        self.assertEqual(Morador.objects.get().nome, 'Pedro/Sonic')
+
+    def test_telefone_do_morador_nao_muda(self):
+        self.assertEqual(Morador.objects.get().telefone, '12999999999')
+
+
+class IniciativaSemRepresentanteTestCase(FluxoTestCase):
+    def setUp(self):
+        super().setUp()
+        self.item = self.cadastrar_item(quant_total=3)
+        self.resposta = self.emprestar_para_iniciativa(self.item, representante='')
+
+    def test_nao_cria_emprestimo(self):
+        self.assertFalse(Emprestimo.objects.exists())
+
+    def test_informa_o_erro_no_campo_do_representante(self):
+        self.assertIn('representante', self.resposta.context['form'].errors)
+
+    def test_nao_altera_a_disponibilidade(self):
+        self.assertEqual(self.item_atual(self.item).quant_disponivel, 3)
+
+    def test_formulario_continua_no_modo_iniciativa(self):
+        self.assertIs(self.resposta.context['form'].cleaned_data['eh_iniciativa'], True)
 
 
 class QrCodeLevaAoItemTestCase(FluxoTestCase):
