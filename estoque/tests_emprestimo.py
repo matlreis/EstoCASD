@@ -24,6 +24,19 @@ def dados_emprestimo(**alteracoes):
     return dados
 
 
+def dados_iniciativa(**alteracoes):
+    # modo iniciativa: no lugar dos dados do morador, o nome da iniciativa e do representante
+    dados = {
+        'eh_iniciativa': True,
+        'iniciativa': 'AAAITA',
+        'representante': 'Ana',
+        'quant': 1,
+        'limit_date': HOJE + timedelta(days=1),  # sexta-feira
+    }
+    dados.update(alteracoes)
+    return dados
+
+
 @FIXAR_HOJE
 class CreateEmprestimoTestCase(TestCase):
     def setUp(self):
@@ -327,13 +340,20 @@ class LogEmprestimoCriadoTestCase(TestCase):
         self.assertIsNone(LogEmprestimo.objects.get().id_admin)
 
 
-def dados_post(**alteracoes):
+def como_post(dados):
     # o formulário chega como texto: a data vai no formato do <input type="date">
-    dados = dados_emprestimo(**alteracoes)
     for campo in ('start_date', 'limit_date'):
         if isinstance(dados.get(campo), date):
             dados[campo] = dados[campo].isoformat()
     return dados
+
+
+def dados_post(**alteracoes):
+    return como_post(dados_emprestimo(**alteracoes))
+
+
+def dados_post_iniciativa(**alteracoes):
+    return como_post(dados_iniciativa(**alteracoes))
 
 
 @FIXAR_HOJE
@@ -523,6 +543,105 @@ class TelefoneEmprestimoFormTestCase(TestCase):
 
     def test_campo_de_telefone_usa_input_tel(self):
         self.assertEqual(EmprestimoForm().fields['telefone'].widget.input_type, 'tel')
+
+
+class EmprestimoIniciativaFormTestCase(TestCase):
+    """No modo iniciativa, o formulário pede a iniciativa e o representante no lugar dos dados do morador."""
+
+    def erros(self, **alteracoes):
+        return EmprestimoForm(dados_post_iniciativa(**alteracoes)).errors
+
+    def limpo(self, campo, **alteracoes):
+        form = EmprestimoForm(dados_post_iniciativa(**alteracoes))
+        form.is_valid()
+        return form.cleaned_data.get(campo)
+
+    def limpo_no_modo_morador(self, campo, **alteracoes):
+        form = EmprestimoForm(dados_post(**alteracoes))
+        form.is_valid()
+        return form.cleaned_data.get(campo)
+
+    # campos obrigatórios
+    def test_aceita_sem_os_dados_do_morador(self):
+        self.assertTrue(EmprestimoForm(dados_post_iniciativa()).is_valid())
+
+    def test_exige_a_iniciativa(self):
+        self.assertIn('iniciativa', self.erros(iniciativa=''))
+
+    def test_exige_o_representante(self):
+        self.assertIn('representante', self.erros(representante=''))
+
+    def test_erro_explica_que_falta_a_iniciativa(self):
+        self.assertEqual(self.erros(iniciativa='')['iniciativa'], ['Informe o nome da iniciativa.'])
+
+    def test_erro_explica_que_falta_o_representante(self):
+        self.assertEqual(self.erros(representante='')['representante'], ['Informe o nome do representante.'])
+
+    def test_recusa_iniciativa_so_com_espacos(self):
+        self.assertIn('iniciativa', self.erros(iniciativa='   '))
+
+    def test_recusa_representante_so_com_espacos(self):
+        self.assertIn('representante', self.erros(representante='   '))
+
+    def test_formulario_vazio_so_cobra_os_campos_da_iniciativa_e_os_comuns(self):
+        form = EmprestimoForm({'eh_iniciativa': 'True'})
+        self.assertEqual(set(form.errors), {'iniciativa', 'representante', 'quant', 'limit_date'})
+
+    # tamanho
+    def test_aceita_iniciativa_com_255_caracteres(self):
+        self.assertTrue(EmprestimoForm(dados_post_iniciativa(iniciativa='A' * 255)).is_valid())
+
+    def test_aceita_representante_com_255_caracteres(self):
+        self.assertTrue(EmprestimoForm(dados_post_iniciativa(representante='A' * 255)).is_valid())
+
+    def test_recusa_iniciativa_com_256_caracteres(self):
+        self.assertIn('iniciativa', self.erros(iniciativa='A' * 256))
+
+    def test_recusa_representante_com_256_caracteres(self):
+        self.assertIn('representante', self.erros(representante='A' * 256))
+
+    # dados do outro modo: o JS só esconde os campos, que continuam sendo enviados
+    def test_descarta_o_nome_do_morador(self):
+        self.assertEqual(self.limpo('nome', nome='Pedro/Sonic'), '')
+
+    def test_descarta_o_ap_vaga_do_morador(self):
+        self.assertEqual(self.limpo('ap_vaga', ap_vaga='101J Vaga A'), '')
+
+    def test_descarta_o_email_do_morador(self):
+        self.assertEqual(self.limpo('email', email='pedro@test.com'), '')
+
+    def test_descarta_o_telefone_do_morador(self):
+        self.assertEqual(self.limpo('telefone', telefone='(12) 99999-9999'), '')
+
+    def test_dados_invalidos_do_morador_nao_impedem_o_emprestimo(self):
+        form = EmprestimoForm(dados_post_iniciativa(email='pedro', telefone='999'))
+        self.assertTrue(form.is_valid())
+
+    def test_modo_morador_descarta_a_iniciativa(self):
+        self.assertEqual(self.limpo_no_modo_morador('iniciativa', iniciativa='AAAITA'), '')
+
+    def test_modo_morador_descarta_o_representante(self):
+        self.assertEqual(self.limpo_no_modo_morador('representante', representante='Ana'), '')
+
+    # o modo
+    def test_iniciativa_sem_o_modo_exige_os_dados_do_morador(self):
+        self.assertIn('nome', self.erros(eh_iniciativa=''))
+
+    def test_modo_falso_em_texto_volta_ao_modo_morador(self):
+        self.assertIn('nome', self.erros(eh_iniciativa='False'))
+
+    def test_modo_e_um_campo_oculto(self):
+        self.assertEqual(EmprestimoForm().fields['eh_iniciativa'].widget.input_type, 'hidden')
+
+    def test_modo_comeca_desligado(self):
+        self.assertFalse(EmprestimoForm()['eh_iniciativa'].value())
+
+    # textos de ajuda
+    def test_iniciativa_tem_texto_de_ajuda(self):
+        self.assertIn('Ex.:', EmprestimoForm().fields['iniciativa'].help_text)
+
+    def test_representante_tem_texto_de_ajuda(self):
+        self.assertIn('Ex.:', EmprestimoForm().fields['representante'].help_text)
 
 
 @FIXAR_HOJE
