@@ -93,17 +93,17 @@ dia.
 
 O workflow `.github/workflows/notificar_atrasos.yml` executa o comando de 
 notificar atrasos diariamente pelo GitHub Actions às 8h11 no horário de 
-Brasília. O cron é desativado após 60 dias sem commits. Os secrets listados no 
-workflow são secrets do repositório. Com o cron ativo, o banco do Supabase não é
-pausado.
+Brasília. O cron é desativado após 60 dias sem commits e deve ser reativado 
+manualmente. Os secrets listados no workflow são secrets do repositório. 
 
 # Testes
 
 Execute o comando `uv run manage.py test` para rodar a bateria de testes, que
 pode ser consultada nos arquivos `tests.py` em cada aplicativo (`autenticacao`, 
-`estoque`, `notificacao` e `core`). É possível, também, realizar os testes de 
-um aplicativo específico com `uv run manage.py test app`, em que `app` deve ser
-substituido por um dos aplicativos do sistema.
+`estoque`, `notificacao`, `dashboard` e `core`). É possível, também, realizar os
+testes de um aplicativo específico com `uv run manage.py test app`, em que `app`
+deve ser substituido por um dos aplicativos do sistema. Testes de sistema estão
+presentes no aplicativo `core`.
 
 ## Teste cego por LLM
 
