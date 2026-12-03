@@ -8,7 +8,7 @@ from django.urls import reverse
 from .forms import EmprestimoForm
 from .models import Emprestimo, ItemCASD, LogEmprestimo, Morador
 from .services import EmprestimoService
-from .helpers_tests import HOJE, PRAZO_LIMITE, SABADO, DOMINGO, SEGUNDA, FIXAR_HOJE, AT, DS, DE, criar_emprestimo, criar_admin, status_atual
+from .helpers_tests import HOJE, PRAZO_LIMITE, SABADO, DOMINGO, SEGUNDA, FIXAR_HOJE, AT, DS, DE, criar_emprestimo, criar_emprestimo_iniciativa, criar_admin, status_atual
 
 
 def dados_emprestimo(**alteracoes):
@@ -289,6 +289,68 @@ class MoradorEmprestimoTestCase(TestCase):
         Morador.objects.create(nome='Pedro/Sonic', ap_vaga='101J Vaga A', email='pedro@test.com', telefone='12999999999')
         EmprestimoService.criar_emprestimo(self.item, dados_emprestimo(telefone='1234567890'))
         self.assertEqual(Morador.objects.get().telefone, '1234567890')
+
+
+@FIXAR_HOJE
+class IniciativaEmprestimoTestCase(TestCase):
+    def setUp(self):
+        self.item = ItemCASD.objects.create(nome='Caixa de som', quant_total=3)
+
+    def emprestar(self, **alteracoes):
+        return EmprestimoService.criar_emprestimo(self.item, dados_iniciativa(**alteracoes))
+
+    def test_grava_a_iniciativa_e_o_representante(self):
+        emprestimo = self.emprestar()
+        self.assertEqual((emprestimo.iniciativa, emprestimo.representante), ('AAAITA', 'Ana'))
+
+    def test_nao_vincula_morador(self):
+        self.assertIsNone(self.emprestar().id_morador)
+
+    def test_nao_cria_morador(self):
+        self.emprestar()
+        self.assertFalse(Morador.objects.exists())
+
+    def test_retira_os_espacos_da_iniciativa(self):
+        self.assertEqual(self.emprestar(iniciativa='  AAAITA  ').iniciativa, 'AAAITA')
+
+    def test_retira_os_espacos_do_representante(self):
+        self.assertEqual(self.emprestar(representante='  Ana  ').representante, 'Ana')
+
+    def test_aumenta_a_quantidade_emprestada(self):
+        self.emprestar(quant=2)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.quant_emprestada, 2)
+
+    def test_emprestimo_comeca_ativo(self):
+        self.assertEqual(self.emprestar().status, AT)
+
+    def test_registra_um_log_criado(self):
+        emprestimo = self.emprestar()
+        log = LogEmprestimo.objects.get()
+        self.assertEqual((log.id_emprestimo, log.event_type), (emprestimo, LogEmprestimo.Evento.CRIADO))
+
+    def test_log_da_iniciativa_nao_tem_admin(self):
+        self.emprestar()
+        self.assertIsNone(LogEmprestimo.objects.get().id_admin)
+
+    def test_ignora_os_dados_de_morador_enviados_junto(self):
+        # o morador existente com o mesmo e-mail não pode ser alterado por um empréstimo da iniciativa
+        Morador.objects.create(nome='Pedro/Sonic', ap_vaga='101J Vaga A', email='pedro@test.com', telefone='12999999999')
+        self.emprestar(nome='Outro', ap_vaga='202J Vaga B', email='pedro@test.com', telefone='1234567890')
+        self.assertEqual(Morador.objects.get().nome, 'Pedro/Sonic')
+
+    def test_recusa_quantidade_acima_do_disponivel(self):
+        with self.assertRaisesMessage(ValidationError, 'Quantidade indisponível'):
+            self.emprestar(quant=4)
+
+    def test_recusa_devolucao_no_fim_de_semana(self):
+        with self.assertRaisesMessage(ValidationError, 'fim de semana'):
+            self.emprestar(limit_date=SABADO)
+
+    def test_recusa_nao_cria_emprestimo(self):
+        with self.assertRaises(ValidationError):
+            self.emprestar(quant=4)
+        self.assertFalse(Emprestimo.objects.exists())
 
 
 class MoradorTelefoneTestCase(TestCase):
@@ -787,6 +849,18 @@ class SinalizarDevolucaoTestCase(TestCase):
         EmprestimoService.sinalizar_devolucao(self.item, 'pedro@test.com')
         self.assertEqual(status_atual(devolvido), DE)
 
+    def test_nao_sinaliza_emprestimo_de_iniciativa_do_item(self):
+        # a iniciativa não tem e-mail: só o admin devolve, confirmando direto
+        da_iniciativa = criar_emprestimo_iniciativa(self.item)
+        EmprestimoService.sinalizar_devolucao(self.item, 'pedro@test.com')
+        self.assertEqual(status_atual(da_iniciativa), AT)
+
+    def test_recusa_item_so_com_emprestimo_de_iniciativa(self):
+        escada = ItemCASD.objects.create(nome='Escada', quant_total=1, quant_emprestada=1)
+        criar_emprestimo_iniciativa(escada)
+        with self.assertRaisesMessage(ValidationError, 'Nenhum empréstimo ativo'):
+            EmprestimoService.sinalizar_devolucao(escada, 'pedro@test.com')
+
     def test_recusa_email_sem_emprestimo(self):
         with self.assertRaisesMessage(ValidationError, 'Nenhum empréstimo ativo'):
             EmprestimoService.sinalizar_devolucao(self.item, 'ninguem@test.com')
@@ -890,6 +964,17 @@ class ConfirmarDevolucaoTestCase(TestCase):
         EmprestimoService.confirmar_devolucao(ativo, self.admin)
         self.assertEqual(status_atual(ativo), DE)
 
+    def test_confirma_emprestimo_de_iniciativa(self):
+        da_iniciativa = criar_emprestimo_iniciativa(self.item)
+        EmprestimoService.confirmar_devolucao(da_iniciativa, self.admin)
+        self.assertEqual(status_atual(da_iniciativa), DE)
+
+    def test_devolve_a_quantidade_do_emprestimo_de_iniciativa(self):
+        da_iniciativa = criar_emprestimo_iniciativa(self.item)
+        EmprestimoService.confirmar_devolucao(da_iniciativa, self.admin)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.quant_emprestada, 2)
+
     def test_nao_altera_outros_emprestimos_do_item(self):
         outro = criar_emprestimo(self.item, self.pedro, status=DS)
         EmprestimoService.confirmar_devolucao(self.emprestimo, self.admin)
@@ -953,6 +1038,39 @@ class EmprestimoAgendadoTestCase(TestCase):
         self.assertFalse(emprestimo.agendado)
 
 
+class EmprestimoSolicitanteTestCase(TestCase):
+    """Como o empréstimo identifica quem pegou o item: o morador ou a iniciativa com o representante."""
+
+    def setUp(self):
+        self.item = ItemCASD.objects.create(nome='Caixa de som', quant_total=3)
+        self.pedro = Morador.objects.create(nome='Pedro/Sonic', ap_vaga='101J Vaga A', email='pedro@test.com', telefone='12999999999')
+
+    def sem_solicitante(self):
+        # sem morador nem iniciativa: o service não cria, mas o model aceita
+        return Emprestimo(id_item=self.item, limit_date=HOJE)
+
+    def test_solicitante_do_morador_tem_nome_e_ap(self):
+        self.assertEqual(criar_emprestimo(self.item, self.pedro).solicitante, 'Pedro/Sonic (101J Vaga A)')
+
+    def test_solicitante_da_iniciativa_tem_o_representante(self):
+        self.assertEqual(criar_emprestimo_iniciativa(self.item).solicitante, 'AAAITA (Rep.: Ana)')
+
+    def test_sem_solicitante_mostra_traco(self):
+        self.assertEqual(self.sem_solicitante().solicitante, '—')
+
+    def test_nome_do_solicitante_morador_e_so_o_nome(self):
+        self.assertEqual(criar_emprestimo(self.item, self.pedro).nome_solicitante, 'Pedro/Sonic')
+
+    def test_nome_do_solicitante_iniciativa_tem_o_representante(self):
+        self.assertEqual(criar_emprestimo_iniciativa(self.item).nome_solicitante, 'AAAITA (Ana)')
+
+    def test_nome_sem_solicitante_mostra_traco(self):
+        self.assertEqual(self.sem_solicitante().nome_solicitante, '—')
+
+    def test_texto_do_emprestimo_da_iniciativa(self):
+        self.assertEqual(str(criar_emprestimo_iniciativa(self.item, quant=2)), 'Caixa de som x2 para AAAITA (Rep.: Ana)')
+
+
 class ListarAtivosTestCase(TestCase):
     def setUp(self):
         self.item = ItemCASD.objects.create(nome='Caixa de som', quant_total=5)
@@ -966,6 +1084,10 @@ class ListarAtivosTestCase(TestCase):
     def test_nao_inclui_devolvidos(self):
         devolvido = criar_emprestimo(self.item, self.pedro, status=DE)
         self.assertNotIn(devolvido, EmprestimoService.listar_ativos())
+
+    def test_inclui_emprestimo_de_iniciativa(self):
+        da_iniciativa = criar_emprestimo_iniciativa(self.item)
+        self.assertIn(da_iniciativa, EmprestimoService.listar_ativos())
 
     def test_prazo_mais_proximo_vem_primeiro(self):
         depois = criar_emprestimo(self.item, self.pedro, limit_date=HOJE + timedelta(days=5))

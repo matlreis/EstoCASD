@@ -28,6 +28,13 @@ def criar_emprestimo(item, morador, status=AT, quant=1, limit_date=HOJE, start_d
                                      quant=quant, start_date=start_date, limit_date=limit_date)
 
 
+def criar_emprestimo_iniciativa(item, iniciativa='AAAITA', representante='Ana', status=AT, quant=1,
+                               limit_date=HOJE, start_date=HOJE):
+    # cria direto no banco, sem morador: quem chama ajusta quant_emprestada do item
+    return Emprestimo.objects.create(id_item=item, iniciativa=iniciativa, representante=representante, status=status,
+                                     quant=quant, start_date=start_date, limit_date=limit_date)
+
+
 def criar_admin(email='admin@test.com', nome='Alice'):
     # sem senha: os testes usam force_login, que não precisa dela
     return Admin.objects.create_user(email=email, nome=nome)
