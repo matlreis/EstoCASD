@@ -807,6 +807,81 @@ class EmprestimoCreateViewTestCase(TestCase):
         self.assertContains(resposta, 'A data de retirada não pode cair no fim de semana.')
 
 
+@FIXAR_HOJE
+class EmprestimoIniciativaCreateViewTestCase(TestCase):
+    def setUp(self):
+        self.item = ItemCASD.objects.create(nome='Caixa de som', quant_total=3)
+        self.url = reverse('estoque:emprestimo_create', args=[self.item.pk])
+
+    def abrir(self):
+        return self.client.get(self.url)
+
+    def post(self, **alteracoes):
+        return self.client.post(self.url, dados_post_iniciativa(**alteracoes), REMOTE_ADDR='10.0.0.1')
+
+    # página
+    def test_tem_o_campo_oculto_do_modo(self):
+        self.assertContains(self.abrir(), '<input type="hidden" name="eh_iniciativa" id="id_eh_iniciativa">', html=True)
+
+    def test_tem_o_botao_de_atalho(self):
+        self.assertContains(self.abrir(), 'Atalho: Empréstimo para Iniciativa')
+
+    def test_tem_um_botao_para_cada_iniciativa(self):
+        self.assertContains(self.abrir(), 'class="btn btn-chip"', count=23)
+
+    def test_botao_da_iniciativa_leva_o_nome_dela(self):
+        self.assertContains(self.abrir(), 'data-iniciativa="AAAITA"')
+
+    def test_campos_da_iniciativa_comecam_ocultos(self):
+        self.assertContains(self.abrir(), '<div id="campos-iniciativa" style="display: none;">')
+
+    def test_nao_mostra_o_texto_de_ajuda_da_iniciativa(self):
+        # o nome vem dos botões: o exemplo de texto livre não se aplica
+        self.assertNotContains(self.abrir(), 'Ex.: CASD Curso, Atlética')
+
+    def test_mostra_o_texto_de_ajuda_do_representante(self):
+        self.assertContains(self.abrir(), 'Ex.: João Silva')
+
+    # envio válido
+    def test_anonimo_registra_emprestimo_de_iniciativa(self):
+        self.post()
+        self.assertEqual(Emprestimo.objects.get().iniciativa, 'AAAITA')
+
+    def test_nao_cria_morador(self):
+        self.post()
+        self.assertFalse(Morador.objects.exists())
+
+    def test_sucesso_redireciona_para_a_lista(self):
+        self.assertRedirects(self.post(), reverse('estoque:item_list'))
+
+    def test_sucesso_mostra_mensagem(self):
+        resposta = self.client.post(self.url, dados_post_iniciativa(), follow=True)
+        self.assertContains(resposta, 'Empréstimo registrado.')
+
+    def test_log_guarda_o_ip_do_cliente(self):
+        self.post()
+        self.assertEqual(LogEmprestimo.objects.get().ip_aparelho, '10.0.0.1')
+
+    # envio inválido
+    def test_sem_representante_nao_registra_emprestimo(self):
+        self.post(representante='')
+        self.assertFalse(Emprestimo.objects.exists())
+
+    def test_sem_representante_mostra_o_erro(self):
+        self.assertContains(self.post(representante=''), 'Informe o nome do representante.')
+
+    def test_erro_mantem_o_modo_iniciativa(self):
+        # com o valor True, o script reabre o bloco da iniciativa
+        resposta = self.post(representante='')
+        self.assertContains(resposta, '<input type="hidden" name="eh_iniciativa" value="True" id="id_eh_iniciativa">', html=True)
+
+    def test_erro_mantem_a_iniciativa_escolhida(self):
+        self.assertContains(self.post(representante=''), 'value="AAAITA"')
+
+    def test_erro_do_service_aparece_na_pagina(self):
+        self.assertContains(self.post(quant=4), 'Quantidade indisponível. Disponível: 3.')
+
+
 class SinalizarDevolucaoTestCase(TestCase):
     def setUp(self):
         self.item = ItemCASD.objects.create(nome='Caixa de som', quant_total=5, quant_emprestada=2)
@@ -1230,6 +1305,30 @@ class EmprestimoListViewTestCase(TestCase):
         self.client.force_login(criar_admin())
         resposta = self.client.get(self.url)
         self.assertContains(resposta, '(12) 99999-9999')
+
+    def test_mostra_iniciativa_com_representante(self):
+        criar_emprestimo_iniciativa(self.item)
+        self.client.force_login(criar_admin())
+        resposta = self.client.get(self.url)
+        self.assertContains(resposta, 'AAAITA (Rep.: Ana)')
+
+    def test_iniciativa_mostra_traco_no_telefone(self):
+        criar_emprestimo_iniciativa(self.item)
+        self.client.force_login(criar_admin())
+        resposta = self.client.get(self.url)
+        self.assertContains(resposta, '<td>—</td>', html=True)
+
+    def test_confirmacao_cita_a_iniciativa_e_o_representante(self):
+        criar_emprestimo_iniciativa(self.item)
+        self.client.force_login(criar_admin())
+        resposta = self.client.get(self.url)
+        self.assertContains(resposta, 'Confirmar a devolução de Caixa de som por AAAITA (Ana)?')
+
+    def test_iniciativa_nao_vira_html_na_pagina(self):
+        criar_emprestimo_iniciativa(self.item, iniciativa='<script>alert(1)</script>')
+        self.client.force_login(criar_admin())
+        resposta = self.client.get(self.url)
+        self.assertNotContains(resposta, '<script>alert(1)</script>')
 
 
 class DevolucaoConfirmarViewTestCase(TestCase):
